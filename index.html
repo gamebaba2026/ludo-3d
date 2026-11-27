@@ -388,14 +388,22 @@
     let roomRef = null, botTimer = null, lastNotifiedTurnKey = "", hopAnim = null, isLocalAnimating = false;
 
     function getDisplayName(col) { return (state.playerNames && state.playerNames[col]) ? state.playerNames[col] : COLOR_NAMES[col]; }
+        function toNumArray(val, fallback) {
+      if (Array.isArray(val)) return val.map(Number);
+      if (val && typeof val === "object") return Object.values(val).map(Number);
+      return fallback;
+    }
+
     function normalizeState(raw) {
       return {
-        mode: raw.mode || "online", roomCode: raw.roomCode || null, myColor: state.myColor,
-        activeColors: Array.isArray(raw.activeColors) ? raw.activeColors : new Array(0, 2),
-        joinedColors: Array.isArray(raw.joinedColors) ? raw.joinedColors : new Array(),
+        mode: raw.mode || "online",
+        roomCode: raw.roomCode || null,
+        myColor: state.myColor,
+        activeColors: toNumArray(raw.activeColors, Array.of(0, 2)),
+        joinedColors: toNumArray(raw.joinedColors, Array.of()),
         playerNames: raw.playerNames || {},
-        bots: Array.isArray(raw.bots) ? raw.bots : new Array(),
-        winners: Array.isArray(raw.winners) ? raw.winners : new Array(),
+        bots: toNumArray(raw.bots, Array.of()),
+        winners: toNumArray(raw.winners, Array.of()),
         turnIndex: typeof raw.turnIndex === "number" ? raw.turnIndex : 0,
         dice: typeof raw.dice === "number" ? raw.dice : null,
         phase: raw.phase || "ROLL",
@@ -404,42 +412,48 @@
         stateVersion: typeof raw.stateVersion === "number" ? raw.stateVersion : 1
       };
     }
+
     function buildActivePlayers(count, humanColor) {
-      const res = new Array();
+      const res = Array.of();
       if (count === 2) { res.push(humanColor, (humanColor + 2) % 4); return res; }
       for (let i = 0; i < count; i++) res.push((humanColor + i) % 4);
       return res;
     }
+
     function startOfflineGame() {
       const active = buildActivePlayers(selectedCount, selectedColor);
-      const bots = selectedMode === "bot" ? active.filter(c => c !== selectedColor) : new Array();
+      const bots = selectedMode === "bot" ? active.filter(c => c !== selectedColor) : Array.of();
       const names = {};
       active.forEach((c, idx) => {
         if (c === selectedColor) names[c] = getMyPlayerName();
-        else if (selectedMode === "bot") names[c] = COLOR_NAMES[c] + " Bot";
-        else names[c] = "Player " + (idx + 1) + " (" + COLOR_NAMES[c] + ")";
+        else if (selectedMode === "bot") names[c] = COLOR_NAMES.at(c) + " Bot";
+        else names[c] = "Player " + (idx + 1) + " (" + COLOR_NAMES.at(c) + ")";
       });
       state = normalizeState({
         mode: selectedMode, roomCode: null, activeColors: active, joinedColors: active.slice(),
-        playerNames: names, bots: bots, winners: new Array(), turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0,
+        playerNames: names, bots: bots, winners: Array.of(), turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0,
         tokens: emptyTokens(), stateVersion: 1
       });
       state.myColor = selectedColor; lastNotifiedTurnKey = "";
       showGameScreen(); updateUI(); checkBotTurn();
     }
+
     function createOnlineRoom() {
       if (!db) { document.getElementById("onlineMsg").innerText = "⚠️ Add your Firebase keys in index.html first!"; return; }
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
       const active = buildActivePlayers(selectedCount, selectedColor);
       state = normalizeState({
-        mode: "online", roomCode: code, activeColors: active, joinedColors: new Array(selectedColor),
-        playerNames: { [selectedColor]: getMyPlayerName() }, bots: new Array(), winners: new Array(),
-        turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0, tokens: emptyTokens(), stateVersion: 1
+        mode: "online", roomCode: code, activeColors: active,
+        joinedColors: Array.of(selectedColor),
+        playerNames: { [selectedColor]: getMyPlayerName() },
+        bots: Array.of(), winners: Array.of(), turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0,
+        tokens: emptyTokens(), stateVersion: 1
       });
       state.myColor = selectedColor; lastNotifiedTurnKey = "";
       roomRef = db.ref("rooms/" + code);
       commitStateToFirebase(); listenToRoom(code); showGameScreen();
     }
+
     function joinOnlineRoom() {
       if (!db) { document.getElementById("onlineMsg").innerText = "⚠️ Add your Firebase keys in index.html first!"; return; }
       const code = document.getElementById("joinCodeInput").value.trim().toUpperCase();
@@ -447,23 +461,26 @@
       roomRef = db.ref("rooms/" + code);
       let assignedColor = null;
       const myName = getMyPlayerName();
+
       roomRef.transaction(currentData => {
         if (!currentData) return currentData;
-        const active = currentData.activeColors || new Array(0, 2);
-        const joined = Array.isArray(currentData.joinedColors) ? currentData.joinedColors.slice() : new Array();
+        const active = toNumArray(currentData.activeColors, Array.of(0, 2));
+        const joined = toNumArray(currentData.joinedColors, Array.of());
         const names = currentData.playerNames || {};
         let seat = active.find(c => !joined.includes(c));
-        if (seat === undefined) seat = active[0];
+        if (seat === undefined) seat = active.at(0);
         assignedColor = seat;
         if (!joined.includes(seat)) joined.push(seat);
         names[seat] = myName;
-        currentData.joinedColors = joined; currentData.playerNames = names;
+        currentData.activeColors = active;
+        currentData.joinedColors = joined;
+        currentData.playerNames = names;
         currentData.stateVersion = (currentData.stateVersion || 1) + 1;
         return currentData;
       }, (error, committed, snap) => {
         if (error || !snap || !snap.exists()) { document.getElementById("onlineMsg").innerText = "❌ Room not found."; return; }
         state = normalizeState(snap.val());
-        state.myColor = assignedColor !== null ? assignedColor : state.activeColors[0];
+        state.myColor = assignedColor !== null ? assignedColor : state.activeColors.at(0);
         lastNotifiedTurnKey = "";
         listenToRoom(code); showGameScreen();
       });
@@ -668,18 +685,37 @@
       document.getElementById("lobbyScreen").classList.add("active");
     }
     function setStatus(msg) { document.getElementById("statusText").innerText = msg; }
+        function startWithJoinedOnly() {
+      if (state.mode !== "online" || state.joinedColors.length < 2) return;
+      state.activeColors = state.joinedColors.slice();
+      state.turnIndex = 0; state.phase = "ROLL"; state.dice = null;
+      commitStateToFirebase(); updateUI(); drawBoard();
+    }
+
     function renderRosterGrid() {
       const grid = document.getElementById("rosterGrid"), activeTurnCol = currentColor();
+      const banner = document.getElementById("roomBanner");
+
+      if (state.mode === "online" && banner) {
+        const hasEmptySeats = state.joinedColors.length < state.activeColors.length;
+        const canStartEarly = hasEmptySeats && state.joinedColors.length >= 2 && state.myColor === state.activeColors.at(0);
+        const startEarlyBtn = canStartEarly
+          ? ' <button class="magic-btn" style="padding:4px 8px; font-size:0.72rem;" onclick="startWithJoinedOnly()">🚀 Start Now (' + state.joinedColors.length + 'P)</button>'
+          : '';
+        banner.style.display = "flex";
+        banner.innerHTML = '<span>Room: <b>' + state.roomCode + '</b></span><div class="row" style="gap:4px;">' + startEarlyBtn + '<button class="whatsapp-btn" onclick="shareWhatsAppInvite(\'' + state.roomCode + '\')">📲 Invite</button></div>';
+      }
+
       grid.innerHTML = state.activeColors.map(col => {
-        const hasJoined = state.mode !== "online" || (state.joinedColors && state.joinedColors.includes(col));
+        const hasJoined = state.mode !== "online" || state.joinedColors.includes(col);
         const isMe = (state.mode === "online" && col === state.myColor);
-        const name = hasJoined ? getDisplayName(col) : "Waiting (" + COLOR_NAMES[col] + ")...";
+        const name = hasJoined ? getDisplayName(col) : "Waiting (" + COLOR_NAMES.at(col) + ")...";
         const statusDot = hasJoined ? "🟢" : "⏳";
         const isTurn = (col === activeTurnCol && state.phase !== "OVER");
         const actions = (hasJoined && !isMe)
           ? '<div class="row" style="gap:4px;"><button class="mini-btn" onclick="pokePlayer(' + col + ')">👉</button><button class="mini-btn" onclick="openChatModal(' + col + ')">💬</button></div>'
           : (isMe ? '<span style="font-size:0.68rem; color:#94a3b8;">(You)</span>' : '');
-        return '<div class="player-pill ' + (isTurn ? "active-turn" : "") + '" style="border-left: 5px solid ' + COLORS[col] + ';"><div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><span>' + statusDot + '</span> <b>' + name + '</b></div>' + actions + '</div>';
+        return '<div class="player-pill ' + (isTurn ? "active-turn" : "") + '" style="border-left: 5px solid ' + COLORS.at(col) + ';"><div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><span>' + statusDot + '</span> <b>' + name + '</b></div>' + actions + '</div>';
       }).join("");
     }
     function updateUI() {
