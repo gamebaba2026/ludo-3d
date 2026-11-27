@@ -719,12 +719,13 @@
       }, 3000);
     }
 
-    function commitStateToFirebase() {
+        function commitStateToFirebase() {
       state.stateVersion = (state.stateVersion || 1) + 1;
       turnStartedAt = Date.now();
       if (state.mode === "online" && roomRef) {
-        // Lightweight delta update for fastest possible real-time relay
         roomRef.update({
+          mode: state.mode,
+          roomCode: state.roomCode,
           activeColors: state.activeColors,
           joinedColors: state.joinedColors,
           playerNames: state.playerNames,
