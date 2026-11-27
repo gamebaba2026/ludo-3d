@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ludo 3D Classic Online</title>
+  <style>
+    :root {
+      --bg: #090d16; --card: #151c2c; --text: #f8fafc; --muted: #94a3b8;
+      --red: #ef4444; --green: #22c55e; --yellow: #eab308; --blue: #3b82f6; --accent: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1e293b, #090d16 75%);
+      color: var(--text); min-height: 100dvh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 8px; overflow-x: hidden;
+    }
+    .screen { width: 100%; max-width: 440px; display: none; flex-direction: column; gap: 8px; }
+    .screen.active { display: flex; }
+    .card { background: var(--card); border-radius: 18px; padding: 15px; box-shadow: 0 12px 30px rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.08); }
+    h1 { font-size: 1.6rem; text-align: center; letter-spacing: 0.5px; }
+    .subtitle { text-align: center; color: var(--muted); font-size: 0.83rem; margin-top: 4px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .btn-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .color-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    button { border: none; border-radius: 12px; padding: 10px 8px; font-size: 0.88rem; font-weight: 700; cursor: pointer; color: #fff; background: #283548; box-shadow: 0 4px 0 #111827; }
+    button:active { transform: translateY(3px); box-shadow: 0 1px 0 #111827; }
+    button.selected { outline: 3px solid #fff; background: var(--accent); }
+    .c-red { background: var(--red) !important; box-shadow: 0 4px 0 #991b1b; }
+    .c-green { background: var(--green) !important; color: #052e16 !important; box-shadow: 0 4px 0 #166534; }
+    .c-yellow { background: var(--yellow) !important; color: #422006 !important; box-shadow: 0 4px 0 #854d0e; }
+    .c-blue { background: var(--blue) !important; box-shadow: 0 4px 0 #1e40af; }
+    .primary-btn { background: linear-gradient(135deg, #6366f1, #4f46e5); width: 100%; padding: 12px; font-size: 0.98rem; box-shadow: 0 4px 0 #312e81; }
+    .whatsapp-btn { background: #16a34a; padding: 5px 9px; font-size: 0.75rem; border-radius: 8px; box-shadow: 0 2px 0 #14532d; }
+    .magic-btn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #1f1200; padding: 7px 10px; font-size: 0.8rem; box-shadow: 0 3px 0 #92400e; }
+    input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid #475569; background: #090d16; color: #fff; font-size: 0.92rem; font-weight: 700; user-select: text; }
+    input.code-input { text-align: center; text-transform: uppercase; letter-spacing: 2px; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .hud { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 7px 11px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); }
+    .hud.my-turn-glow {border: 2px solid #f97316;box-shadow: 0 0 20px rgba(249, 115, 22, 0.65);background: linear-gradient(90deg, #ea580c, #c2410c);color: #ffffff;font-weight: 900; }
+    .turn-badge { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 0.86rem; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .roster-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .player-pill { background: var(--card); border-radius: 10px; padding: 5px 8px; display: flex; align-items: center; justify-content: space-between; font-size: 0.76rem; border: 1px solid rgba(255,255,255,0.08); }
+    .player-pill.active-turn { outline: 2px solid #fff; }
+    .mini-btn { padding: 3px 6px; font-size: 0.7rem; border-radius: 6px; box-shadow: none; background: #334155; }
+    .social-toast { background: rgba(99, 102, 241, 0.25); border: 1px solid #818cf8; padding: 6px 10px; border-radius: 10px; font-size: 0.8rem; text-align: center; font-weight: 700; display: none; }
+    .social-toast.show { display: block; }
+    .board-stage { perspective: 950px; padding: 2px 0 10px 0; display: flex; justify-content: center; }
+    .board-3d { width: 100%; transform: rotateX(18deg); transform-style: preserve-3d; border-radius: 16px; box-shadow: 0 12px 0 #334155, 0 20px 30px rgba(0,0,0,0.75); background: #fff; transition: transform 0.3s ease; }
+    canvas { width: 100%; display: block; aspect-ratio: 1 / 1; border-radius: 14px; touch-action: manipulation; }
+    .controls { display: flex; align-items: center; justify-content: space-between; background: var(--card); padding: 9px 12px; border-radius: 16px; gap: 10px; border: 2px solid rgba(255,255,255,0.08); }
+    .controls.active-roll {border: 2px solid #f97316;box-shadow: 0 0 20px rgba(249, 115, 22, 0.55); }
+    .dice-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
+    .dice-3d { width: 58px; height: 58px; background: linear-gradient(145deg, #ffffff, #cbd5e1); color: #0f172a; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.9rem; font-weight: 900; box-shadow: 0 5px 0 #64748b, 0 8px 16px rgba(0,0,0,0.45); cursor: pointer; }
+    .dice-3d.pulse-ready { animation: pulseDice 1s infinite ease-in-out; outline: 3px solid #f97316; }
+    @keyframes pulseDice { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    .dice-3d.rolling { animation: tumble 0.35s infinite !important; }
+    @keyframes tumble { 0% { transform: rotate3d(1,1,0,0deg); } 50% { transform: rotate3d(1,-1,1,180deg); } 100% { transform: rotate3d(1,1,0,360deg); } }
+    .tap-hint { font-size: 0.72rem; font-weight: 900; color: #fb923c; visibility: hidden; }
+    .tap-hint.show { visibility: visible; }
+    .status-text { font-size: 0.84rem; color: var(--text); line-height: 1.3; }
+    .room-banner { background: rgba(99, 102, 241, 0.16); border: 1px dashed #818cf8; padding: 6px 10px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; }
+    .podium-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: 0.78rem; }
+    .podium-chip { background: rgba(255,255,255,0.1); padding: 3px 9px; border-radius: 999px; font-weight: 700; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { background: #1e293b; width: 100%; max-width: 380px; border-radius: 20px; padding: 18px; border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 11px; }
+    .num-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+    .num-grid button { padding: 12px 0; font-size: 1.05rem; background: #334155; }
+    .num-grid button.picked { background: #f59e0b; color: #1f1200; outline: 2px solid #fff; }
+    .quick-msgs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  </style>
+</head>
+<body>
+  <div id="lobbyScreen" class="screen active">
+    <div class="card">
+      <h1>🎲 LUDO 3D CLASSIC</h1>
+      <p class="subtitle">Player Names • Live Joined Colors • Poke & Personal Chat</p>
+    </div>
+    <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div>
+        <label>1. Your Player Name</label>
+        <input id="playerNameInput" maxlength="14" placeholder="Enter your name (e.g. Rahul)" />
+      </div>
+      <div>
+        <label>2. Game Mode</label>
+        <div class="btn-group" id="modeGroup">
+          <button data-mode="bot" class="selected">🤖 vs Bot AI</button>
+          <button data-mode="local">📱 Pass & Play</button>
+          <button data-mode="online">🌐 Online</button>
+        </div>
+      </div>
+      <div>
+        <label>3. Number of Players</label>
+        <div class="btn-group" id="countGroup">
+          <button data-count="2" class="selected">2 Players</button>
+          <button data-count="3">3 Players</button>
+          <button data-count="4">4 Players</button>
+        </div>
+      </div>
+      <div>
+        <label>4. Pick Your Color</label>
+        <div class="color-group" id="colorGroup">
+          <button data-color="0" class="c-red selected">Red</button>
+          <button data-color="1" class="c-green">Green</button>
+          <button data-color="2" class="c-yellow">Yellow</button>
+          <button data-color="3" class="c-blue">Blue</button>
+        </div>
+      </div>
+      <div id="offlineStartBox">
+        <button class="primary-btn" onclick="startOfflineGame()">Start 3D Match</button>
+      </div>
+      <div id="onlineSetupBox" style="display:none; flex-direction:column; gap:10px;">
+        <button class="primary-btn" onclick="createOnlineRoom()">Create Online Room</button>
+        <div class="row">
+          <input id="joinCodeInput" class="code-input" maxlength="6" placeholder="ROOM CODE" />
+          <button style="width:auto; padding:0 18px;" onclick="joinOnlineRoom()">Join</button>
+        </div>
+        <p id="onlineMsg" class="subtitle"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameScreen" class="screen">
+    <div class="hud" id="topHud">
+      <div class="turn-badge">
+        <span id="turnDot" class="dot"></span>
+        <span id="turnLabel">Red's Turn</span>
+      </div>
+      <div class="row">
+        <button style="padding:5px 8px; font-size:0.75rem;" onclick="openChatModal(null)">💬 Chat</button>
+        <button id="muteBtn" style="padding:5px 8px; font-size:0.75rem;" onclick="toggleSound()">🔊</button>
+        <button id="flatToggleBtn" style="padding:5px 8px; font-size:0.75rem;" onclick="toggle3DAngle()">3D</button>
+        <button style="padding:5px 8px; font-size:0.75rem;" onclick="exitToLobby()">Exit</button>
+      </div>
+    </div>
+    <div id="rosterGrid" class="roster-grid"></div>
+    <div id="socialToast" class="social-toast"></div>
+    <div id="podiumBar" class="podium-bar" style="display:none;"></div>
+    <div id="roomBanner" class="room-banner" style="display:none;"></div>
+    <div class="board-stage">
+      <div class="board-3d" id="board3dWrapper">
+        <canvas id="boardCanvas" width="600" height="600"></canvas>
+      </div>
+    </div>
+    <div class="controls" id="controlsBox">
+      <div style="flex:1; display:flex; flex-direction:column; gap:5px;">
+        <div class="status-text" id="statusText">Tap the dice to roll!</div>
+        <button id="magicDiceBtn" class="magic-btn" onclick="openChoiceModal()">🎯 Need 6 or Exact Number? (Ad / ₹1–₹6)</button>
+      </div>
+      <div class="dice-wrap">
+        <div class="dice-3d" id="diceBtn" onclick="handleDiceTap()">🎲</div>
+        <span class="tap-hint" id="tapHint">TAP DICE</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="choiceModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 style="text-align:center;">🎯 Pick Your Exact Dice Roll</h3>
+      <p class="subtitle">Select 1 to 6. Watch a short ad for free, or pay ₹1 per number (max ₹6).</p>
+      <div class="num-grid" id="numGrid">
+        <button data-num="1">1</button><button data-num="2">2</button><button data-num="3">3</button>
+        <button data-num="4">4</button><button data-num="5">5</button><button data-num="6" class="picked">6</button>
+      </div>
+      <button class="primary-btn" id="watchAdBtn" onclick="triggerRewardedAdForRoll()">
+        🎬 Watch Short Video Ad (Free Roll <span id="adNumLabel">6</span>)
+      </button>
+      <button class="magic-btn" style="padding:12px; font-size:0.95rem;" onclick="triggerRupeePaymentForRoll()">
+        ₹ Pay ₹<span id="payAmtLabel">6</span> for Instant Roll <span id="payNumLabel">6</span>
+      </button>
+      <button style="background:#334155;" onclick="closeChoiceModal()">Cancel</button>
+    </div>
+  </div>
+
+  <div id="chatModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 id="chatModalTitle" style="text-align:center;">💬 Send Message</h3>
+      <div class="quick-msgs">
+        <button onclick="sendChatMessage('Hurry up! 🎲')">Hurry up! 🎲</button>
+        <button onclick="sendChatMessage('Nice move! 👏')">Nice move! 👏</button>
+        <button onclick="sendChatMessage('Please don\'t cut me! 🙏')">Don't cut me! 🙏</button>
+        <button onclick="sendChatMessage('Good game! 🏆')">Good game! 🏆</button>
+      </div>
+      <div class="row">
+        <input id="customChatInput" maxlength="50" placeholder="Type personal message..." />
+        <button class="primary-btn" style="width:auto; padding:10px 16px;" onclick="sendCustomChat()">Send</button>
+      </div>
+      <button style="background:#334155;" onclick="closeChatModal()">Close</button>
+    </div>
+  </div>
+
+  <div id="podiumModal" class="modal-backdrop">
+    <div class="modal-card" style="text-align:center;">
+      <h2>🏆 Match Completed!</h2>
+      <div id="finalStandingsList" style="display:flex; flex-direction:column; gap:8px; margin:8px 0;"></div>
+      <button class="primary-btn" onclick="exitToLobby()">Back to Lobby</button>
+    </div>
+  </div>
+
+  <script>
+    var fbBase = "https://www.gstatic.com" + "/firebasejs/10.12.2/";
+    document.write('<script src="' + fbBase + 'firebase-app-compat.js"><\/script>');
+    document.write('<script src="' + fbBase + 'firebase-database-compat.js"><\/script>');
+  </script>
+  <script>
+        // PASTE YOUR FIREBASE CONFIG KEYS BELOW:
+    const firebaseConfig = {
+  apiKey: "AIzaSyCNtvjfXXAYmIHL9lS3ZpF0m2_Gh8s5wv0",
+  authDomain: "ludo-3d-dcb3f.firebaseapp.com",
+  databaseURL: "https://ludo-3d-dcb3f-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "ludo-3d-dcb3f",
+  storageBucket: "ludo-3d-dcb3f.firebasestorage.app",
+  messagingSenderId: "1002633834530",
+  appId: "1:1002633834530:web:700f8bbc021ea44fdc9a7b",
+  measurementId: "G-XQBFL9DKX4"
+};
+
+    let db = null;
+    try {
+      if (typeof firebase !== "undefined" && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        db = firebase.database();
+        document.getElementById("onlineMsg").innerText = "🟢 Online Server Ready";
+      }
+    } catch (e) {
+      document.getElementById("onlineMsg").innerText = "⚠️ " + e.message;
+    }
+
+    let soundEnabled = true;
+    let audioCtx = null;
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+
+    function toggleSound() { soundEnabled = !soundEnabled; document.getElementById("muteBtn").innerText = soundEnabled ? "🔊" : "🔇"; }
+    function playTone(freq, type, dur, vol) {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type || "sine"; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol || 0.14, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (dur || 0.1));
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + (dur || 0.1));
+      } catch (e) {}
+    }
+    function safeVibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {} }
+    function playStepSound(stepIndex) { playTone(360 + stepIndex * 45, "triangle", 0.075, 0.16); safeVibrate(18); }
+    function notifyMyTurnAlert() { playTone(587.33, "sine", 0.14, 0.18); setTimeout(() => playTone(880, "sine", 0.22, 0.2), 120); safeVibrate(new Array(200, 100, 200)); }
+    function playPokeAlert() { playTone(740, "square", 0.09, 0.16); setTimeout(() => playTone(987, "square", 0.14, 0.18), 100); safeVibrate(new Array(150, 80, 150, 80, 150)); }
+
+    let desiredRollNumber = 6;
+    document.querySelectorAll("#numGrid button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#numGrid button").forEach(b => b.classList.remove("picked"));
+        btn.classList.add("picked"); desiredRollNumber = parseInt(btn.dataset.num, 10);
+        document.getElementById("adNumLabel").innerText = desiredRollNumber;
+        document.getElementById("payAmtLabel").innerText = desiredRollNumber;
+        document.getElementById("payNumLabel").innerText = desiredRollNumber;
+      };
+    });
+    function openChoiceModal() { if (state.phase === "ROLL" && isMyTurn()) document.getElementById("choiceModal").classList.add("open"); }
+    function closeChoiceModal() { document.getElementById("choiceModal").classList.remove("open"); }
+    function triggerRewardedAdForRoll() {
+      const btn = document.getElementById("watchAdBtn");
+      btn.disabled = true; btn.innerText = "⏳ Playing Rewarded Ad (3s)...";
+      setTimeout(() => {
+        btn.disabled = false; btn.innerHTML = '🎬 Watch Short Video Ad (Free Roll <span id="adNumLabel">' + desiredRollNumber + '</span>)';
+        closeChoiceModal(); rollDice(desiredRollNumber);
+      }, 3000);
+    }
+    function triggerRupeePaymentForRoll() {
+      const amt = Math.min(6, Math.max(1, desiredRollNumber));
+      if (confirm("Confirm ₹" + amt + " payment to roll " + desiredRollNumber + " immediately?")) { closeChoiceModal(); rollDice(desiredRollNumber); }
+    }
+
+    let is3D = true;
+    function toggle3DAngle() {
+      is3D = !is3D;
+      document.getElementById("board3dWrapper").style.transform = is3D ? "rotateX(18deg)" : "rotateX(0deg)";
+      document.getElementById("flatToggleBtn").innerText = is3D ? "3D" : "2D";
+    }
+
+    let selectedMode = "bot", selectedCount = 2, selectedColor = 0;
+    function getMyPlayerName() { const val = document.getElementById("playerNameInput").value.trim(); return val || COLOR_NAMES[selectedColor]; }
+    document.querySelectorAll("#modeGroup button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#modeGroup button").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected"); selectedMode = btn.dataset.mode;
+        document.getElementById("offlineStartBox").style.display = selectedMode === "online" ? "none" : "block";
+        document.getElementById("onlineSetupBox").style.display = selectedMode === "online" ? "flex" : "none";
+      };
+    });
+    document.querySelectorAll("#countGroup button").forEach(btn => {
+      btn.onclick = () => { document.querySelectorAll("#countGroup button").forEach(b => b.classList.remove("selected")); btn.classList.add("selected"); selectedCount = parseInt(btn.dataset.count, 10); };
+    });
+    document.querySelectorAll("#colorGroup button").forEach(btn => {
+      btn.onclick = () => { document.querySelectorAll("#colorGroup button").forEach(b => b.classList.remove("selected")); btn.classList.add("selected"); selectedColor = parseInt(btn.dataset.color, 10); };
+    });
+    window.addEventListener("load", () => {
+      const roomParam = new URLSearchParams(window.location.search).get("room");
+      if (roomParam) { document.querySelector('[data-mode="online"]').click(); document.getElementById("joinCodeInput").value = roomParam.toUpperCase(); }
+    });
+    function shareWhatsAppInvite(code) {
+      const shareUrl = window.location.origin + window.location.pathname + "?room=" + code;
+      const text = encodeURIComponent("🎲 Join " + getMyPlayerName() + "'s 3D Ludo match! Room Code: *" + code + "*\nPlay here: " + shareUrl);
+      window.open("https://wa.me" + text, "_blank");
+    }
+
+    let chatTargetColor = null, lastEventId = "";
+    function openChatModal(targetCol) {
+      chatTargetColor = targetCol;
+      document.getElementById("chatModalTitle").innerText = targetCol === null ? "💬 Message Everyone in Match" : "💬 Private Message to " + getDisplayName(targetCol);
+      document.getElementById("chatModal").classList.add("open");
+    }
+    function closeChatModal() { document.getElementById("chatModal").classList.remove("open"); }
+    function sendCustomChat() {
+      const txt = document.getElementById("customChatInput").value.trim();
+      if (!txt) return;
+      document.getElementById("customChatInput").value = ""; sendChatMessage(txt);
+    }
+    function sendChatMessage(text) {
+      closeChatModal();
+      const senderCol = (state.mode === "local") ? currentColor() : state.myColor;
+      dispatchSocialEvent({ id: Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: "chat", from: senderCol, to: chatTargetColor, text: text });
+    }
+    function pokePlayer(targetCol) {
+      const senderCol = (state.mode === "local") ? currentColor() : state.myColor;
+      dispatchSocialEvent({ id: Date.now() + "_" + Math.random().toString(36).slice(2, 6), type: "poke", from: senderCol, to: targetCol, text: "👉 Poked you!" });
+    }
+    function dispatchSocialEvent(evt) {
+      if (state.mode === "online" && roomRef) roomRef.child("lastEvent").set(evt);
+      else handleIncomingSocialEvent(evt);
+    }
+    function handleIncomingSocialEvent(evt) {
+      if (!evt || evt.id === lastEventId) return;
+      lastEventId = evt.id;
+      if (state.mode === "online" && evt.to !== null && evt.to !== state.myColor && evt.from !== state.myColor) return;
+      const senderName = getDisplayName(evt.from), targetTag = evt.to !== null ? " → " + getDisplayName(evt.to) : "";
+      const toast = document.getElementById("socialToast");
+      if (evt.type === "poke") {
+        toast.innerText = "👉 " + senderName + " poked " + getDisplayName(evt.to) + "!";
+        if (evt.to === state.myColor || state.mode !== "online") playPokeAlert();
+      } else {
+        toast.innerText = "💬 " + senderName + targetTag + ': "' + evt.text + '"';
+        playTone(660, "sine", 0.08, 0.12);
+      }
+      toast.classList.add("show");
+      clearTimeout(toast._hideTimer);
+      toast._hideTimer = setTimeout(() => toast.classList.remove("show"), 4500);
+    }
+
+    const COLORS = new Array("#ef4444", "#22c55e", "#eab308", "#3b82f6");
+    const DARK_COLORS = new Array("#991b1b", "#166534", "#854d0e", "#1e40af");
+    const LIGHT_COLORS = new Array("#fca5a5", "#86efac", "#fde047", "#93c5fd");
+    const COLOR_NAMES = new Array("Red", "Green", "Yellow", "Blue");
+
+    const MAIN_PATH = "6,1|6,2|6,3|6,4|6,5|5,6|4,6|3,6|2,6|1,6|0,6|0,7|0,8|1,8|2,8|3,8|4,8|5,8|6,9|6,10|6,11|6,12|6,13|6,14|7,14|8,14|8,13|8,12|8,11|8,10|8,9|9,8|10,8|11,8|12,8|13,8|14,8|14,7|14,6|13,6|12,6|11,6|10,6|9,6|8,5|8,4|8,3|8,2|8,1|8,0|7,0|6,0".split("|").map(s => s.split(",").map(Number));
+    const START_OFFSETS = new Array(0, 13, 26, 39);
+    const SAFE_INDICES = new Array(0, 8, 13, 21, 26, 34, 39, 47);
+    const HOME_STREAMS = new Array(
+      "7,1|7,2|7,3|7,4|7,5|7,6".split("|").map(s => s.split(",").map(Number)),
+      "1,7|2,7|3,7|4,7|5,7|6,7".split("|").map(s => s.split(",").map(Number)),
+      "7,13|7,12|7,11|7,10|7,9|7,8".split("|").map(s => s.split(",").map(Number)),
+      "13,7|12,7|11,7|10,7|9,7|8,7".split("|").map(s => s.split(",").map(Number))
+    );
+    const YARD_SPOTS = new Array(
+      "1.5,1.5|1.5,3.5|3.5,1.5|3.5,3.5".split("|").map(s => s.split(",").map(Number)),
+      "1.5,10.5|1.5,12.5|3.5,10.5|3.5,12.5".split("|").map(s => s.split(",").map(Number)),
+      "10.5,10.5|10.5,12.5|12.5,10.5|12.5,12.5".split("|").map(s => s.split(",").map(Number)),
+      "10.5,1.5|10.5,3.5|12.5,1.5|12.5,3.5".split("|").map(s => s.split(",").map(Number))
+    );
+
+    function emptyTokens() {
+      return new Array(new Array(-1, -1, -1, -1), new Array(-1, -1, -1, -1), new Array(-1, -1, -1, -1), new Array(-1, -1, -1, -1));
+    }
+
+    let state = {
+      mode: "bot", roomCode: null, myColor: 0, activeColors: new Array(0, 2),
+      joinedColors: new Array(), playerNames: {}, bots: new Array(),
+      winners: new Array(), turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0,
+      tokens: emptyTokens(), stateVersion: 1
+    };
+    let roomRef = null, botTimer = null, lastNotifiedTurnKey = "", hopAnim = null, isLocalAnimating = false;
+
+    function getDisplayName(col) { return (state.playerNames && state.playerNames[col]) ? state.playerNames[col] : COLOR_NAMES[col]; }
+    function normalizeState(raw) {
+      return {
+        mode: raw.mode || "online", roomCode: raw.roomCode || null, myColor: state.myColor,
+        activeColors: Array.isArray(raw.activeColors) ? raw.activeColors : new Array(0, 2),
+        joinedColors: Array.isArray(raw.joinedColors) ? raw.joinedColors : new Array(),
+        playerNames: raw.playerNames || {},
+        bots: Array.isArray(raw.bots) ? raw.bots : new Array(),
+        winners: Array.isArray(raw.winners) ? raw.winners : new Array(),
+        turnIndex: typeof raw.turnIndex === "number" ? raw.turnIndex : 0,
+        dice: typeof raw.dice === "number" ? raw.dice : null,
+        phase: raw.phase || "ROLL",
+        sixCount: typeof raw.sixCount === "number" ? raw.sixCount : 0,
+        tokens: Array.isArray(raw.tokens) && raw.tokens.length === 4 ? raw.tokens : emptyTokens(),
+        stateVersion: typeof raw.stateVersion === "number" ? raw.stateVersion : 1
+      };
+    }
+    function buildActivePlayers(count, humanColor) {
+      const res = new Array();
+      if (count === 2) { res.push(humanColor, (humanColor + 2) % 4); return res; }
+      for (let i = 0; i < count; i++) res.push((humanColor + i) % 4);
+      return res;
+    }
+    function startOfflineGame() {
+      const active = buildActivePlayers(selectedCount, selectedColor);
+      const bots = selectedMode === "bot" ? active.filter(c => c !== selectedColor) : new Array();
+      const names = {};
+      active.forEach((c, idx) => {
+        if (c === selectedColor) names[c] = getMyPlayerName();
+        else if (selectedMode === "bot") names[c] = COLOR_NAMES[c] + " Bot";
+        else names[c] = "Player " + (idx + 1) + " (" + COLOR_NAMES[c] + ")";
+      });
+      state = normalizeState({
+        mode: selectedMode, roomCode: null, activeColors: active, joinedColors: active.slice(),
+        playerNames: names, bots: bots, winners: new Array(), turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0,
+        tokens: emptyTokens(), stateVersion: 1
+      });
+      state.myColor = selectedColor; lastNotifiedTurnKey = "";
+      showGameScreen(); updateUI(); checkBotTurn();
+    }
+    function createOnlineRoom() {
+      if (!db) { document.getElementById("onlineMsg").innerText = "⚠️ Add your Firebase keys in index.html first!"; return; }
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const active = buildActivePlayers(selectedCount, selectedColor);
+      state = normalizeState({
+        mode: "online", roomCode: code, activeColors: active, joinedColors: new Array(selectedColor),
+        playerNames: { [selectedColor]: getMyPlayerName() }, bots: new Array(), winners: new Array(),
+        turnIndex: 0, dice: null, phase: "ROLL", sixCount: 0, tokens: emptyTokens(), stateVersion: 1
+      });
+      state.myColor = selectedColor; lastNotifiedTurnKey = "";
+      roomRef = db.ref("rooms/" + code);
+      commitStateToFirebase(); listenToRoom(code); showGameScreen();
+    }
+    function joinOnlineRoom() {
+      if (!db) { document.getElementById("onlineMsg").innerText = "⚠️ Add your Firebase keys in index.html first!"; return; }
+      const code = document.getElementById("joinCodeInput").value.trim().toUpperCase();
+      if (code.length < 4) return;
+      roomRef = db.ref("rooms/" + code);
+      let assignedColor = null;
+      const myName = getMyPlayerName();
+      roomRef.transaction(currentData => {
+        if (!currentData) return currentData;
+        const active = currentData.activeColors || new Array(0, 2);
+        const joined = Array.isArray(currentData.joinedColors) ? currentData.joinedColors.slice() : new Array();
+        const names = currentData.playerNames || {};
+        let seat = active.find(c => !joined.includes(c));
+        if (seat === undefined) seat = active[0];
+        assignedColor = seat;
+        if (!joined.includes(seat)) joined.push(seat);
+        names[seat] = myName;
+        currentData.joinedColors = joined; currentData.playerNames = names;
+        currentData.stateVersion = (currentData.stateVersion || 1) + 1;
+        return currentData;
+      }, (error, committed, snap) => {
+        if (error || !snap || !snap.exists()) { document.getElementById("onlineMsg").innerText = "❌ Room not found."; return; }
+        state = normalizeState(snap.val());
+        state.myColor = assignedColor !== null ? assignedColor : state.activeColors[0];
+        lastNotifiedTurnKey = "";
+        listenToRoom(code); showGameScreen();
+      });
+    }
+    function listenToRoom(code) {
+      roomRef.on("value", snap => {
+        if (!snap.exists()) return;
+        const incoming = snap.val();
+        if (incoming.lastEvent) handleIncomingSocialEvent(incoming.lastEvent);
+        if (isLocalAnimating) return;
+        if ((incoming.stateVersion || 1) < state.stateVersion) return;
+        const myCol = state.myColor;
+        state = normalizeState(incoming); state.myColor = myCol;
+        updateUI(); drawBoard();
+      });
+    }
+    function commitStateToFirebase() {
+      state.stateVersion = (state.stateVersion || 1) + 1;
+      if (state.mode === "online" && roomRef) {
+        const payload = { ...state }; delete payload.myColor;
+        roomRef.update(payload);
+      }
+    }
+    function currentColor() { return state.activeColors[state.turnIndex]; }
+    function isMyTurn() {
+      if (state.winners.includes(currentColor())) return false;
+      if (state.mode === "bot" || state.mode === "online") return currentColor() === state.myColor;
+      return true;
+    }
+    function getValidMoves(color, dice) {
+      if (state.winners.includes(color)) return new Array();
+      const valid = new Array();
+      const toks = state.tokens[color];
+      for (let idx = 0; idx < toks.length; idx++) {
+        const pos = toks[idx];
+        if (pos === -1 && dice === 6) valid.push(idx);
+        else if (pos >= 0 && pos + dice <= 56) valid.push(idx);
+      }
+      return valid;
+    }
+    function handleDiceTap() { if (state.phase === "ROLL" && isMyTurn()) rollDice(null); }
+    function rollDice(forcedValue) {
+      state.phase = "ANIMATING";
+      const diceEl = document.getElementById("diceBtn");
+      diceEl.classList.add("rolling"); playTone(320, "triangle", 0.08, 0.14);
+      setTimeout(() => {
+        diceEl.classList.remove("rolling");
+        const val = (forcedValue !== null && forcedValue !== undefined) ? forcedValue : (Math.floor(Math.random() * 6) + 1);
+        state.dice = val; playTone(520, "sine", 0.12, 0.15);
+        if (val === 6) state.sixCount++; else state.sixCount = 0;
+        if (state.sixCount === 3 && (forcedValue === null || forcedValue === undefined)) {
+          state.sixCount = 0; setStatus(getDisplayName(currentColor()) + " rolled three 6s! Turn skipped.");
+          commitStateToFirebase(); setTimeout(nextTurn, 900); return;
+        }
+        const valid = getValidMoves(currentColor(), val);
+        if (valid.length === 0) {
+          if (val === 6) {
+            setStatus(getDisplayName(currentColor()) + " rolled 6 (no move) — Bonus Roll!");
+            state.phase = "ROLL"; state.dice = null; lastNotifiedTurnKey = "";
+            updateUI(); drawBoard(); commitStateToFirebase(); checkBotTurn();
+          } else {
+            setStatus(getDisplayName(currentColor()) + " rolled " + val + ". No valid moves.");
+            commitStateToFirebase(); setTimeout(nextTurn, 850);
+          }
+          return;
+        }
+        state.phase = "MOVE"; updateUI(); drawBoard(); commitStateToFirebase();
+        const curToks = state.tokens[currentColor()];
+        const uniquePositions = new Set(valid.map(i => curToks[i]));
+        if (valid.length === 1 || uniquePositions.size === 1) {
+          const autoIdx = valid[0];
+          setStatus("Auto-moving " + getDisplayName(currentColor()) + "'s token...");
+          setTimeout(() => executeMove(autoIdx), 300);
+        } else if (state.bots.includes(currentColor())) {
+          setTimeout(() => executeBotChoice(valid), 420);
+        } else {
+          setStatus("Rolled " + val + "! Tap a glowing token.");
+        }
+      }, 360);
+          }
+    function executeBotChoice(valid) {
+      const col = currentColor();
+      let best = valid[0], bestScore = -999;
+      valid.forEach(idx => {
+        let score = 0;
+        const pos = state.tokens[col][idx], nextPos = pos === -1 ? 0 : pos + state.dice;
+        if (pos === -1) score += 40;
+        if (nextPos === 56) score += 100;
+        if (nextPos < 51) {
+          const globalIdx = (START_OFFSETS[col] + nextPos) % 52;
+          if (SAFE_INDICES.includes(globalIdx)) score += 30;
+          state.activeColors.forEach(otherCol => {
+            if (otherCol === col || state.winners.includes(otherCol)) return;
+            state.tokens[otherCol].forEach(oPos => {
+              if (oPos >= 0 && oPos < 51 && !SAFE_INDICES.includes(globalIdx)) {
+                if ((START_OFFSETS[otherCol] + oPos) % 52 === globalIdx) score += 80;
+              }
+            });
+          });
+        }
+        score += nextPos * 0.5;
+        if (score > bestScore) { bestScore = score; best = idx; }
+      });
+      executeMove(best);
+    }
+    function executeMove(tokenIdx) {
+      if (state.phase !== "MOVE") return;
+      const col = currentColor();
+      if (!getValidMoves(col, state.dice).includes(tokenIdx)) return;
+      const startPos = state.tokens[col][tokenIdx], diceRolled = state.dice;
+      const steps = new Array();
+      if (startPos === -1) steps.push(0);
+      else for (let i = 1; i <= diceRolled; i++) steps.push(startPos + i);
+
+      state.phase = "HOPPING"; isLocalAnimating = true; updateUI();
+      let stepIdx = 0;
+      function hopNext() {
+        const currentStepPos = steps[stepIdx];
+        state.tokens[col][tokenIdx] = currentStepPos;
+        hopAnim = { color: col, tokenIdx: tokenIdx };
+        playStepSound(stepIdx); drawBoard();
+        setTimeout(() => {
+          hopAnim = null; drawBoard(); stepIdx++;
+          if (stepIdx < steps.length) setTimeout(hopNext, 90);
+          else { isLocalAnimating = false; finishMoveLanding(col, tokenIdx, currentStepPos, diceRolled); }
+        }, 85);
+      }
+      hopNext();
+    }
+    function finishMoveLanding(col, tokenIdx, finalPos, diceRolled) {
+      let bonusTurn = (Number(diceRolled) === 6);
+      if (finalPos === 56) { bonusTurn = true; playTone(880, "triangle", 0.25, 0.16); }
+      if (finalPos >= 0 && finalPos < 51) {
+        const globalIdx = (START_OFFSETS[col] + finalPos) % 52;
+        if (!SAFE_INDICES.includes(globalIdx)) {
+          state.activeColors.forEach(otherCol => {
+            if (otherCol === col || state.winners.includes(otherCol)) return;
+            const otherToks = state.tokens[otherCol];
+            for (let oIdx = 0; oIdx < otherToks.length; oIdx++) {
+              const oPos = otherToks[oIdx];
+              if (oPos >= 0 && oPos < 51 && (START_OFFSETS[otherCol] + oPos) % 52 === globalIdx) {
+                otherToks[oIdx] = -1; bonusTurn = true;
+                playTone(180, "sawtooth", 0.28, 0.18); safeVibrate(220);
+                setStatus("💥 " + getDisplayName(col) + " captured " + getDisplayName(otherCol) + "!");
+              }
+            }
+          });
+        }
+      }
+      if (state.tokens[col].every(p => p === 56) && !state.winners.includes(col)) {
+        state.winners.push(col);
+        const rankLabels = new Array("🥇 1st Place", "🥈 2nd Place", "🥉 3rd Place");
+        playTone(660, "triangle", 0.18, 0.16); setTimeout(() => playTone(990, "triangle", 0.3, 0.18), 160);
+        setStatus("🎉 " + getDisplayName(col) + " finished " + (rankLabels[state.winners.length - 1] || "#" + state.winners.length) + "!");
+        const remaining = state.activeColors.filter(c => !state.winners.includes(c));
+        if (remaining.length <= 1) {
+          if (remaining.length === 1) state.winners.push(remaining[0]);
+          state.phase = "OVER"; updateUI(); drawBoard(); commitStateToFirebase(); return;
+        }
+        nextTurn(); return;
+      }
+      if (bonusTurn) {
+        state.phase = "ROLL"; state.dice = null; lastNotifiedTurnKey = "";
+        setStatus("🎲 Bonus roll for " + getDisplayName(col) + "!");
+        updateUI(); drawBoard(); commitStateToFirebase(); checkBotTurn();
+      } else {
+        nextTurn();
+      }
+    }
+    function nextTurn() {
+      state.sixCount = 0; state.dice = null; state.phase = "ROLL";
+      let attempts = 0;
+      do {
+        state.turnIndex = (state.turnIndex + 1) % state.activeColors.length;
+        attempts++;
+      } while (state.winners.includes(currentColor()) && attempts <= state.activeColors.length);
+      lastNotifiedTurnKey = "";
+      updateUI(); drawBoard(); commitStateToFirebase(); checkBotTurn();
+    }
+    function checkBotTurn() {
+      clearTimeout(botTimer);
+      if (state.phase === "ROLL" && state.bots.includes(currentColor()) && !state.winners.includes(currentColor())) {
+        botTimer = setTimeout(() => rollDice(null), 650);
+      }
+    }
+    function showGameScreen() {
+      document.getElementById("lobbyScreen").classList.remove("active");
+      document.getElementById("gameScreen").classList.add("active");
+      document.getElementById("podiumModal").classList.remove("open");
+      const banner = document.getElementById("roomBanner");
+      if (state.mode === "online") {
+        banner.style.display = "flex";
+        banner.innerHTML = '<span>Room: <b>' + state.roomCode + '</b></span><button class="whatsapp-btn" onclick="shareWhatsAppInvite(\'' + state.roomCode + '\')">📲 Invite on WhatsApp</button>';
+      } else banner.style.display = "none";
+      updateUI(); drawBoard();
+    }
+    function exitToLobby() {
+      clearTimeout(botTimer);
+      if (roomRef) roomRef.off();
+      document.getElementById("podiumModal").classList.remove("open");
+      document.getElementById("gameScreen").classList.remove("active");
+      document.getElementById("lobbyScreen").classList.add("active");
+    }
+    function setStatus(msg) { document.getElementById("statusText").innerText = msg; }
+    function renderRosterGrid() {
+      const grid = document.getElementById("rosterGrid"), activeTurnCol = currentColor();
+      grid.innerHTML = state.activeColors.map(col => {
+        const hasJoined = state.mode !== "online" || (state.joinedColors && state.joinedColors.includes(col));
+        const isMe = (state.mode === "online" && col === state.myColor);
+        const name = hasJoined ? getDisplayName(col) : "Waiting (" + COLOR_NAMES[col] + ")...";
+        const statusDot = hasJoined ? "🟢" : "⏳";
+        const isTurn = (col === activeTurnCol && state.phase !== "OVER");
+        const actions = (hasJoined && !isMe)
+          ? '<div class="row" style="gap:4px;"><button class="mini-btn" onclick="pokePlayer(' + col + ')">👉</button><button class="mini-btn" onclick="openChatModal(' + col + ')">💬</button></div>'
+          : (isMe ? '<span style="font-size:0.68rem; color:#94a3b8;">(You)</span>' : '');
+        return '<div class="player-pill ' + (isTurn ? "active-turn" : "") + '" style="border-left: 5px solid ' + COLORS[col] + ';"><div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><span>' + statusDot + '</span> <b>' + name + '</b></div>' + actions + '</div>';
+      }).join("");
+    }
+    function updateUI() {
+      renderRosterGrid();
+      const col = currentColor(), myTurnRoll = (state.phase === "ROLL" && isMyTurn());
+      const topHud = document.getElementById("topHud"), controlsBox = document.getElementById("controlsBox");
+      const diceBtn = document.getElementById("diceBtn"), tapHint = document.getElementById("tapHint");
+      const podiumBar = document.getElementById("podiumBar");
+      if (state.winners.length > 0) {
+        const medals = new Array("🥇", "🥈", "🥉", "4️⃣");
+        podiumBar.style.display = "flex";
+        podiumBar.innerHTML = state.winners.map((c, idx) => '<span class="podium-chip" style="border:1px solid ' + COLORS[c] + '">' + medals[idx] + ' ' + getDisplayName(c) + '</span>').join("");
+      } else podiumBar.style.display = "none";
+
+      document.getElementById("turnDot").style.background = COLORS[col];
+      if (state.phase === "OVER") {
+        document.getElementById("turnLabel").innerText = "🏆 Match Finished!";
+        const medals = new Array("🥇 1st Place", "🥈 2nd Place", "🥉 3rd Place", "4th Place");
+        document.getElementById("finalStandingsList").innerHTML = state.winners.map((c, idx) => '<div style="padding:10px; border-radius:12px; background:#0f172a; border-left:6px solid ' + COLORS[c] + '; font-weight:800;">' + medals[idx] + ': ' + getDisplayName(c) + '</div>').join("");
+        document.getElementById("podiumModal").classList.add("open");
+      } else if (myTurnRoll) {
+        document.getElementById("turnLabel").innerText = "⚡ YOUR TURN (" + getDisplayName(col) + ")!";
+        const turnKey = state.turnIndex + "-" + state.sixCount + "-" + state.stateVersion;
+        if (lastNotifiedTurnKey !== turnKey) { lastNotifiedTurnKey = turnKey; notifyMyTurnAlert(); }
+      } else {
+        document.getElementById("turnLabel").innerText = getDisplayName(col) + "'s Turn";
+      }
+      topHud.classList.toggle("my-turn-glow", myTurnRoll);
+      controlsBox.classList.toggle("active-roll", myTurnRoll);
+      diceBtn.classList.toggle("pulse-ready", myTurnRoll);
+      tapHint.classList.toggle("show", myTurnRoll);
+      diceBtn.innerText = state.dice ? state.dice : "🎲";
+      diceBtn.style.opacity = myTurnRoll ? "1" : "0.55";
+      document.getElementById("magicDiceBtn").style.display = myTurnRoll ? "block" : "none";
+      if (state.phase === "ROLL") setStatus(myTurnRoll ? "⚡ Your turn! Tap the glowing dice to roll." : "Waiting for " + getDisplayName(col) + "...");
+    }
+
+    const canvas = document.getElementById("boardCanvas"), ctx = canvas.getContext("2d"), CELL = 600 / 15;
+    function getBaseTileInfo(color, tokenIdx) {
+      const pos = state.tokens[color][tokenIdx];
+      if (pos === -1) {
+        const rc = YARD_SPOTS[color][tokenIdx];
+        return { x: rc[1] * CELL + CELL * 0.7, y: rc[0] * CELL + CELL * 0.7, key: "yard_" + color + "_" + tokenIdx };
+      }
+      if (pos >= 0 && pos < 51) {
+        const gIdx = (START_OFFSETS[color] + pos) % 52;
+        const rc = MAIN_PATH[gIdx];
+        return { x: rc[1] * CELL + CELL / 2, y: rc[0] * CELL + CELL / 2, key: "main_" + gIdx };
+      }
+      if (pos >= 51 && pos < 56) {
+        const rc = HOME_STREAMS[color][pos - 51];
+        return { x: rc[1] * CELL + CELL / 2, y: rc[0] * CELL + CELL / 2, key: "home_" + color + "_" + pos };
+      }
+      const winX = color === 0 ? 262 : (color === 2 ? 338 : 300);
+      const winY = color === 1 ? 262 : (color === 3 ? 338 : 300);
+      return { x: winX, y: winY, key: "win_" + color };
+    }
+    function computeLayoutTokens() {
+      const groups = {}, allItems = new Array();
+      state.activeColors.forEach(col => {
+        const toks = state.tokens[col];
+        for (let idx = 0; idx < toks.length; idx++) {
+          const info = getBaseTileInfo(col, idx);
+          const item = { col: col, idx: idx, pos: toks[idx], baseX: info.x, baseY: info.y, key: info.key, drawX: info.x, drawY: info.y, scale: 1 };
+          if (!groups[info.key]) groups[info.key] = new Array();
+          groups[info.key].push(item); allItems.push(item);
+        }
+      });
+      Object.values(groups).forEach(cluster => {
+        const n = cluster.length;
+        if (n === 1) return;
+        const scale = n === 2 ? 0.72 : (n === 3 ? 0.64 : 0.56), spread = n === 2 ? 9 : 11;
+        cluster.forEach((item, i) => {
+          const angle = (Math.PI * 2 * i) / n - Math.PI / 4;
+          item.scale = scale; item.drawX = item.baseX + Math.cos(angle) * spread; item.drawY = item.baseY + Math.sin(angle) * spread;
+        });
+      });
+      return allItems;
+    }
+    function draw3DPawn(x, y, colorIdx, isMovable, isHopping, scale) {
+      const s = scale || 1, hopOffset = isHopping ? -14 : 0, rShadow = 14 * s, rBody = 13.5 * s;
+      if (isMovable) {
+        ctx.beginPath(); ctx.arc(x, y, 21 * s, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)"; ctx.fill();
+        ctx.lineWidth = 2.8; ctx.strokeStyle = "#f59e0b"; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.ellipse(x + 2 * s, y + 6 * s, rShadow, 10 * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.42)"; ctx.fill();
+      const py = y + hopOffset;
+      ctx.beginPath(); ctx.arc(x, py + 2 * s, rShadow, 0, Math.PI * 2);
+      ctx.fillStyle = DARK_COLORS[colorIdx]; ctx.fill();
+      const grad = ctx.createRadialGradient(x - 5 * s, py - 8 * s, 1.5, x, py - 3 * s, 15 * s);
+      grad.addColorStop(0, LIGHT_COLORS[colorIdx]); grad.addColorStop(0.55, COLORS[colorIdx]); grad.addColorStop(1, DARK_COLORS[colorIdx]);
+      ctx.beginPath(); ctx.arc(x, py - 3 * s, rBody, 0, Math.PI * 2);
+      ctx.fillStyle = grad; ctx.fill();
+      ctx.lineWidth = Math.max(1.2, 1.8 * s); ctx.strokeStyle = "#ffffff"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x - 4 * s, py - 7 * s, 3.8 * s, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.68)"; ctx.fill();
+    }
+    function drawBoard() {
+      ctx.clearRect(0, 0, 600, 600);
+      for (let r = 0; r < 15; r++) {
+        for (let c = 0; c < 15; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#ffffff" : "#f8fafc";
+          ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+          ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1; ctx.strokeRect(c * CELL, r * CELL, CELL, CELL);
+        }
+      }
+      new Array({ r: 0, c: 0, idx: 0 }, { r: 0, c: 9, idx: 1 }, { r: 9, c: 9, idx: 2 }, { r: 9, c: 0, idx: 3 }).forEach(y => {
+        const g = ctx.createLinearGradient(y.c * CELL, y.r * CELL, (y.c + 6) * CELL, (y.r + 6) * CELL);
+        g.addColorStop(0, COLORS[y.idx]); g.addColorStop(1, DARK_COLORS[y.idx]);
+        ctx.fillStyle = g; ctx.fillRect(y.c * CELL, y.r * CELL, 6 * CELL, 6 * CELL);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect((y.c + 1) * CELL, (y.r + 1) * CELL, 4 * CELL, 4 * CELL);
+      });
+      HOME_STREAMS.forEach((stream, colIdx) => {
+        stream.slice(0, 5).forEach(rc => { ctx.fillStyle = COLORS.at(colIdx); ctx.fillRect(rc.at(1) * CELL, rc.at(0) * CELL, CELL, CELL); ctx.strokeRect(rc.at(1) * CELL, rc.at(0) * CELL, CELL, CELL); });
+        const sr = MAIN_PATH.at(START_OFFSETS.at(colIdx));
+        ctx.fillStyle = COLORS.at(colIdx); ctx.fillRect(sr.at(1) * CELL, sr.at(0) * CELL, CELL, CELL); ctx.strokeRect(sr.at(1) * CELL, sr.at(0) * CELL, CELL, CELL);
+      });
+      SAFE_INDICES.forEach(idx => {
+        const rc = MAIN_PATH.at(idx);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.35)"; ctx.font = "bold 22px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★", rc.at(1) * CELL + CELL / 2, rc.at(0) * CELL + CELL / 2 + 1);
+      });
+      const cx = 300, cy = 300, s = 6 * CELL, e = 9 * CELL;
+      new Array(
+        { x1: s, y1: s, x2: s, y2: e, col: COLORS.at(0) },
+        { x1: s, y1: s, x2: e, y2: s, col: COLORS.at(1) },
+        { x1: e, y1: s, x2: e, y2: e, col: COLORS.at(2) },
+        { x1: s, y1: e, x2: e, y2: e, col: COLORS.at(3) }
+      ).forEach(t => {
+        ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(cx, cy); ctx.lineTo(t.x2, t.y2);
+        ctx.closePath(); ctx.fillStyle = t.col; ctx.fill(); ctx.stroke();
+      });
+      const validMoves = (state.phase === "MOVE") ? getValidMoves(currentColor(), state.dice) : new Array();
+      const layoutItems = computeLayoutTokens();
+      layoutItems.sort((a, b) => ((a.col === currentColor() && validMoves.includes(a.idx)) ? 1 : 0) - ((b.col === currentColor() && validMoves.includes(b.idx)) ? 1 : 0));
+      layoutItems.forEach(item => {
+        draw3DPawn(item.drawX, item.drawY, item.col, item.col === currentColor() && validMoves.includes(item.idx), hopAnim && hopAnim.color === item.col && hopAnim.tokenIdx === item.idx, item.scale);
+      });
+    }
+    canvas.addEventListener("click", (e) => {
+      if (state.phase !== "MOVE" || !isMyTurn()) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left) * (600 / rect.width), clickY = (e.clientY - rect.top) * (600 / rect.height);
+      const col = currentColor(), valid = getValidMoves(col, state.dice);
+      const layoutItems = computeLayoutTokens().filter(item => item.col === col && valid.includes(item.idx));
+      let closestIdx = null, minDist = 32;
+      layoutItems.forEach(item => { const d = Math.hypot(clickX - item.drawX, clickY - item.drawY); if (d < minDist) { minDist = d; closestIdx = item.idx; } });
+      if (closestIdx !== null) executeMove(closestIdx);
+    });
+    drawBoard();
+  </script>
+</body>
+</html>
