@@ -303,11 +303,13 @@
       const roomParam = new URLSearchParams(window.location.search).get("room");
       if (roomParam) { document.querySelector('[data-mode="online"]').click(); document.getElementById("joinCodeInput").value = roomParam.toUpperCase(); }
     });
-    function shareWhatsAppInvite(code) {
+        function shareWhatsAppInvite(code) {
       const shareUrl = window.location.origin + window.location.pathname + "?room=" + code;
-      const text = encodeURIComponent("🎲 Join " + getMyPlayerName() + "'s 3D Ludo match! Room Code: *" + code + "*\nPlay here: " + shareUrl);
-      window.open("https://wa.me" + text, "_blank");
+      const msg = "🎲 Join " + getMyPlayerName() + "'s 3D Ludo match! Room Code: *" + code + "*\nPlay here: " + shareUrl;
+      const waBase = "https://wa.me" + "/?text=";
+      window.location.href = waBase + encodeURIComponent(msg);
     }
+
 
     let chatTargetColor = null, lastEventId = "";
     function openChatModal(targetCol) {
