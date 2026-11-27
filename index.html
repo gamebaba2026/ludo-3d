@@ -479,6 +479,7 @@
         activeColors: toNumArray(raw.activeColors, Array.of(0, 2)),
         joinedColors: toNumArray(raw.joinedColors, Array.of()),
         playerNames: raw.playerNames || {},
+        deviceMap: raw.deviceMap || {},
         bots: toNumArray(raw.bots, Array.of()),
         winners: toNumArray(raw.winners, Array.of()),
         turnIndex: typeof raw.turnIndex === "number" ? raw.turnIndex : 0,
