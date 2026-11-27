@@ -340,15 +340,23 @@
         previewedRoomData = data;
         const active = toNumArray(data.activeColors, Array.of(0, 2));
         const joined = toNumArray(data.joinedColors, Array.of());
+        const devices = data.deviceMap || {};
 
-        // Hide player count selector & Create button for invited joiners
         document.getElementById("playerCountWrapper").style.display = "none";
         document.getElementById("createRoomSection").style.display = "none";
         const info = document.getElementById("joinBannerInfo");
         info.style.display = "block";
+
+        // If THIS device is already in the room (creator or returning player), reinstate immediately!
+        if (devices[MY_DEVICE_ID] !== undefined) {
+          const mySeat = Number(devices[MY_DEVICE_ID]);
+          info.innerText = "🔄 Welcome back! Reinstating your " + COLOR_NAMES.at(mySeat) + " seat...";
+          setTimeout(() => joinOnlineRoom(), 350);
+          return;
+        }
+
         info.innerText = "🎲 Invited to a " + active.length + "-Player Match! Pick an open color below & tap JOIN.";
 
-        // Lock colors that are already taken or not part of this match
         let firstAvailable = null;
         document.querySelectorAll("#colorGroup button").forEach((b, colIdx) => {
           const isTaken = joined.includes(colIdx);
@@ -517,6 +525,7 @@
     }
 
         function createOnlineRoom() {
+      iffunction createOnlineRoom() {
       if (!db) { document.getElementById("onlineMsg").innerText = "⚠️ Add your Firebase keys in index.html first!"; return; }
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
       const active = buildActivePlayers(selectedCount, selectedColor);
@@ -529,6 +538,7 @@
         tokens: emptyTokens(), stateVersion: 1
       });
       state.myColor = selectedColor; lastNotifiedTurnKey = "";
+      localStorage.setItem("ludo_last_room", code);
       roomRef = db.ref("rooms/" + code);
       commitStateToFirebase(); listenToRoom(code); showGameScreen();
     }
@@ -539,7 +549,7 @@
       if (code.length < 4) return;
       roomRef = db.ref("rooms/" + code);
       let assignedColor = null;
-      let duplicateDeviceBlocked = false;
+      let isReinstated = false;
       const myName = getMyPlayerName();
 
       roomRef.transaction(currentData => {
@@ -549,20 +559,25 @@
         const names = currentData.playerNames || {};
         const devices = currentData.deviceMap || {};
 
-        // 1. Block same device/browser from claiming a second seat in the same room
+        // 1. Same device/browser: reinstate to existing seat (never create a 2nd player!)
         if (devices[MY_DEVICE_ID] !== undefined) {
           assignedColor = Number(devices[MY_DEVICE_ID]);
-          duplicateDeviceBlocked = true;
+          isReinstated = true;
+          if (!joined.includes(assignedColor)) joined.push(assignedColor);
+          if (myName && myName !== COLOR_NAMES.at(assignedColor)) names[assignedColor] = myName;
+          currentData.joinedColors = joined;
+          currentData.playerNames = names;
+          currentData.deviceMap = devices;
           return currentData;
         }
 
-        // 2. Use player's chosen color if open, otherwise assign first open seat
+        // 2. New device: claim selected open seat or first available open seat
         let seat = (active.includes(selectedColor) && !joined.includes(selectedColor))
           ? selectedColor
           : active.find(c => !joined.includes(c));
 
         if (seat === undefined) {
-          assignedColor = -1; // Room full
+          assignedColor = -1;
           return currentData;
         }
 
@@ -586,16 +601,20 @@
           document.getElementById("onlineMsg").innerText = "🚫 This room is already full!";
           return;
         }
+        localStorage.setItem("ludo_last_room", code);
         state = normalizeState(snap.val());
         state.myColor = assignedColor;
         lastNotifiedTurnKey = "";
         listenToRoom(code);
         showGameScreen();
-        if (duplicateDeviceBlocked) {
-          setStatus("⚠️ Same device detected: reconnected to your existing " + COLOR_NAMES.at(assignedColor) + " seat.");
+        if (isReinstated) {
+          setStatus("🔄 Reinstated into your running " + COLOR_NAMES.at(assignedColor) + " match!");
         }
       });
     }
+        let turnWatchdog = null;
+    let turnStartedAt = Date.now();
+
     function listenToRoom(code) {
       roomRef.on("value", snap => {
         if (!snap.exists()) return;
@@ -603,10 +622,37 @@
         if (incoming.lastEvent) handleIncomingSocialEvent(incoming.lastEvent);
         if (isLocalAnimating) return;
         if ((incoming.stateVersion || 1) < state.stateVersion) return;
+
+        const prevTurn = state.turnIndex;
+        const prevPhase = state.phase;
         const myCol = state.myColor;
-        state = normalizeState(incoming); state.myColor = myCol;
-        updateUI(); drawBoard();
+        state = normalizeState(incoming);
+        state.myColor = myCol;
+
+        if (state.turnIndex !== prevTurn || state.phase !== prevPhase) {
+          turnStartedAt = Date.now();
+        }
+        updateUI();
+        drawBoard();
       });
+
+      clearInterval(turnWatchdog);
+      turnWatchdog = setInterval(() => {
+        if (state.mode !== "online" || state.phase === "OVER") return;
+        // Only run auto-play once at least 2 players have joined
+        if (state.joinedColors.length < 2) return;
+
+        const elapsed = Date.now() - turnStartedAt;
+        // If active player hasn't moved in 20 seconds (exited or no network), auto-play their turn
+                if (elapsed > 20000 && !isMyTurn()) {
+          const coordinator = state.activeColors.find(c => c !== currentColor() && !state.winners.includes(c));
+          if (coordinator === state.myColor) {
+            turnStartedAt = Date.now();
+            setStatus("⏳ " + getDisplayName(currentColor()) + " is idle/offline — Turn skipped!");
+            nextTurn();
+          }
+        }
+      }, 3000);
     }
     function commitStateToFirebase() {
       state.stateVersion = (state.stateVersion || 1) + 1;
@@ -790,6 +836,7 @@
     }
     function exitToLobby() {
       clearTimeout(botTimer);
+      clearInterval(turnWatchdog);
       if (roomRef) roomRef.off();
       document.getElementById("podiumModal").classList.remove("open");
       document.getElementById("gameScreen").classList.remove("active");
