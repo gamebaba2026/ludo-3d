@@ -209,6 +209,8 @@
     document.write('<script src="' + fbBase + 'firebase-database-compat.js"><\/script>');
   </script>
   <script>
+    window.onerror = function(msg, url, line) { alert("Error on line " + line + ": " + msg); };
+  
         // PASTE YOUR FIREBASE CONFIG KEYS BELOW:
     const firebaseConfig = {
   apiKey: "AIzaSyCNtvjfXXAYmIHL9lS3ZpF0m2_Gh8s5wv0",
